@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
+import '../models/user.dart';
 import '../services/auth_service.dart';
 import 'register_screen.dart';
 import 'home_screen.dart';
@@ -22,6 +23,7 @@ class _LoginScreenState extends State<LoginScreen>
   bool _obscurePassword = true;
   bool _loading = false;
   bool _rememberMe = true;
+  bool _btnPressed = false;
   late AnimationController _pulseCtrl;
   late AnimationController _orbitCtrl;
   late Animation<double> _pulseAnim;
@@ -55,21 +57,12 @@ class _LoginScreenState extends State<LoginScreen>
     if (!_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
     try {
-      await _auth.login(
+      final user = await _auth.login(
         email: _emailCtrl.text.trim(),
         password: _passwordCtrl.text,
       );
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 600),
-          pageBuilder: (_, __, ___) => const HomeScreen(),
-          transitionsBuilder: (_, anim, __, child) => FadeTransition(
-            opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
-            child: child,
-          ),
-        ),
-      );
+      _navigateWithSuccessAnimation(user);
     } catch (e) {
       if (!mounted) return;
       _showError('Invalid credentials. Please try again.');
@@ -82,12 +75,28 @@ class _LoginScreenState extends State<LoginScreen>
     setState(() => _loading = true);
     await _auth.loginAsGuest();
     if (!mounted) return;
+    final guest = _auth.currentUser ??
+        User(
+          id: 999,
+          fullName: 'Guest Analyst',
+          email: 'guest.agent@tracer.sentinel',
+          badge: 'Guest Investigator',
+        );
+    _navigateWithSuccessAnimation(guest);
+  }
+
+  void _navigateWithSuccessAnimation(User user) {
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 600),
-        pageBuilder: (_, __, ___) => const HomeScreen(),
-        transitionsBuilder: (_, anim, __, child) =>
-            FadeTransition(opacity: anim, child: child),
+        transitionDuration: const Duration(milliseconds: 380),
+        pageBuilder: (_, __, ___) => _AccessGrantedScreen(
+          agentName: user.fullName,
+          badge: user.badge,
+        ),
+        transitionsBuilder: (_, anim, __, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
+          child: child,
+        ),
       ),
     );
   }
@@ -671,60 +680,349 @@ class _LoginScreenState extends State<LoginScreen>
     bool loading = false,
   }) {
     return GestureDetector(
+      onTapDown: onTap != null ? (_) => setState(() => _btnPressed = true) : null,
+      onTapUp: onTap != null ? (_) => setState(() => _btnPressed = false) : null,
+      onTapCancel: () => setState(() => _btnPressed = false),
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        height: 52,
-        decoration: BoxDecoration(
-          gradient: onTap != null
-              ? const LinearGradient(
-                  colors: [Color(0xFF00F2FE), Color(0xFF4F8EF7)],
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                )
-              : null,
-          color: onTap == null ? AppConstants.divider : null,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: onTap != null
-              ? [
-                  BoxShadow(
-                    color: AppConstants.accent.withValues(alpha: 0.3),
-                    blurRadius: 20,
-                    offset: const Offset(0, 6),
+      child: AnimatedScale(
+        scale: _btnPressed ? 0.97 : 1.0,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOut,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          height: 52,
+          decoration: BoxDecoration(
+            gradient: onTap != null
+                ? const LinearGradient(
+                    colors: [Color(0xFF00F2FE), Color(0xFF4F8EF7)],
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
                   )
-                ]
-              : null,
-        ),
-        child: Center(
-          child: loading
-              ? const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    color: Colors.black,
-                    strokeWidth: 2.5,
-                  ),
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      label,
-                      style: const TextStyle(
-                        color: Colors.black,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                        letterSpacing: 0.3,
-                      ),
+                : null,
+            color: onTap == null ? AppConstants.divider : null,
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: onTap != null
+                ? [
+                    BoxShadow(
+                      color: AppConstants.accent.withValues(alpha: 0.3),
+                      blurRadius: 20,
+                      offset: const Offset(0, 6),
+                    )
+                  ]
+                : null,
+          ),
+          child: Center(
+            child: loading
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      color: Colors.black,
+                      strokeWidth: 2.5,
                     ),
-                    const SizedBox(width: 8),
-                    Icon(icon, color: Colors.black, size: 18),
-                  ],
-                ),
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          color: Colors.black,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(icon, color: Colors.black, size: 18),
+                    ],
+                  ),
+          ),
         ),
       ),
     );
   }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Sign-In Success / Access Granted Transition Screen
+// ═══════════════════════════════════════════════════════════════════════════
+class _AccessGrantedScreen extends StatefulWidget {
+  const _AccessGrantedScreen({
+    required this.agentName,
+    required this.badge,
+  });
+
+  final String agentName;
+  final String badge;
+
+  @override
+  State<_AccessGrantedScreen> createState() => _AccessGrantedScreenState();
+}
+
+class _AccessGrantedScreenState extends State<_AccessGrantedScreen>
+    with TickerProviderStateMixin {
+  late AnimationController _ringCtrl;
+  late AnimationController _badgeCtrl;
+  late AnimationController _textCtrl;
+  late AnimationController _progressCtrl;
+
+  late Animation<double> _badgeScale;
+  late Animation<double> _textFade;
+  late Animation<Offset> _textSlide;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _ringCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    )..repeat();
+
+    _badgeCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    )..forward();
+
+    _badgeScale = Tween<double>(begin: 0.35, end: 1.0).animate(
+      CurvedAnimation(parent: _badgeCtrl, curve: Curves.elasticOut),
+    );
+
+    _textCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 450),
+    );
+    _textFade = CurvedAnimation(parent: _textCtrl, curve: Curves.easeOut);
+    _textSlide = Tween<Offset>(
+      begin: const Offset(0, 0.25),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _textCtrl, curve: Curves.easeOutCubic));
+
+    _progressCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1350),
+    )..forward();
+
+    Future.delayed(const Duration(milliseconds: 220), () {
+      if (mounted) _textCtrl.forward();
+    });
+
+    Future.delayed(const Duration(milliseconds: 1650), () {
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 550),
+          pageBuilder: (_, __, ___) => const HomeScreen(),
+          transitionsBuilder: (_, anim, __, child) {
+            final curved = CurvedAnimation(
+              parent: anim,
+              curve: Curves.easeOutCubic,
+            );
+            return FadeTransition(
+              opacity: curved,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+                child: child,
+              ),
+            );
+          },
+        ),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _ringCtrl.dispose();
+    _badgeCtrl.dispose();
+    _textCtrl.dispose();
+    _progressCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    return Scaffold(
+      backgroundColor: const Color(0xFF070B14),
+      body: Stack(
+        alignment: Alignment.center,
+        children: [
+          CustomPaint(
+            size: size,
+            painter: _GridPainter(),
+          ),
+          // Expanding radar pulse waves
+          AnimatedBuilder(
+            animation: _ringCtrl,
+            builder: (_, __) => CustomPaint(
+              size: size,
+              painter: _RadarPulsePainter(_ringCtrl.value),
+            ),
+          ),
+          // Subtle emerald/cyan ambient glow
+          Container(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                colors: [
+                  AppConstants.success.withValues(alpha: 0.14),
+                  AppConstants.accent.withValues(alpha: 0.05),
+                  Colors.transparent,
+                ],
+                radius: 0.65,
+              ),
+            ),
+          ),
+          // Center verification badge + status text
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                ScaleTransition(
+                  scale: _badgeScale,
+                  child: Container(
+                    width: 98,
+                    height: 98,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFF0A1D24),
+                      border: Border.all(
+                        color: AppConstants.success.withValues(alpha: 0.75),
+                        width: 2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppConstants.success.withValues(alpha: 0.35),
+                          blurRadius: 34,
+                          spreadRadius: 3,
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.verified_user_rounded,
+                      color: AppConstants.success,
+                      size: 46,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 28),
+                FadeTransition(
+                  opacity: _textFade,
+                  child: SlideTransition(
+                    position: _textSlide,
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: AppConstants.success.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(100),
+                            border: Border.all(
+                              color: AppConstants.success.withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: const Text(
+                            'ACCESS GRANTED',
+                            style: TextStyle(
+                              color: AppConstants.success,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 2.5,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Welcome back, ${widget.agentName}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          widget.badge,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppConstants.textSecondary,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        SizedBox(
+                          width: 200,
+                          child: AnimatedBuilder(
+                            animation: _progressCtrl,
+                            builder: (_, __) => Column(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(100),
+                                  child: LinearProgressIndicator(
+                                    value: _progressCtrl.value,
+                                    minHeight: 3,
+                                    backgroundColor: AppConstants.divider,
+                                    valueColor:
+                                        const AlwaysStoppedAnimation<Color>(
+                                      AppConstants.accent,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                const Text(
+                                  'INITIALIZING COMMAND GRID...',
+                                  style: TextStyle(
+                                    color: AppConstants.textMuted,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.8,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RadarPulsePainter extends CustomPainter {
+  _RadarPulsePainter(this.progress);
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2 - 42);
+    final maxRadius = size.shortestSide * 0.48;
+
+    for (int i = 0; i < 3; i++) {
+      final wave = (progress + i / 3) % 1.0;
+      final radius = 48 + wave * maxRadius;
+      final opacity = (1.0 - wave).clamp(0.0, 1.0) * 0.35;
+      final paint = Paint()
+        ..color = (i.isEven ? AppConstants.success : AppConstants.accent)
+            .withValues(alpha: opacity)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5;
+      canvas.drawCircle(center, radius, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RadarPulsePainter old) => old.progress != progress;
 }
 
 // Subtle grid background painter
